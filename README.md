@@ -58,6 +58,7 @@ Open http://localhost:5173
 
 Terraform deployment instructions for the two-tier AWS setup (S3/CloudFront +
 ECS) are in [`deploy/terraform/README.md`](deploy/terraform/README.md).
+The deployed architecture is summarized in [`docs/aws-architecture.md`](docs/aws-architecture.md).
 
 Check http://127.0.0.1:5000/health: `model_loaded` should be `true`.
 
