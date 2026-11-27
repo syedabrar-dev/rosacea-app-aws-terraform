@@ -1,0 +1,6 @@
+# Copy this file to terraform.tfvars and fill in only the keys you intend to use.
+# Never commit terraform.tfvars; it may contain API secrets.
+aws_region   = "ap-southeast-2"
+project_name = "dermalens-demo"
+# gemini_api_key = "paste-your-own-key-here"
+# groq_api_key   = "paste-your-own-key-here"
