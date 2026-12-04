@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { API } from "../config.js";
 
 export default function Login({ onSignedIn = () => {} }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [user, setUser] = useState(null);
@@ -47,7 +48,7 @@ export default function Login({ onSignedIn = () => {} }) {
       setUser(result.user);
       onSignedIn(result.user);
       setPassword("");
-      navigate("/");
+      navigate(location.state?.from === "/detect" ? "/detect" : "/", { replace: true });
     } catch {
       setError("Couldn't reach the DermaLens server. Make sure the Flask backend is running, then try again.");
     } finally {
@@ -101,7 +102,7 @@ export default function Login({ onSignedIn = () => {} }) {
               {loading ? "Signing in…" : "Sign in"}
               {!loading && <span aria-hidden="true">→</span>}
             </button>
-            <p className="auth-switch">New to DermaLens? <Link to="/signup">Create an account</Link></p>
+            <p className="auth-switch">New to DermaLens? <Link to="/signup" state={location.state}>Create an account</Link></p>
           </form>
         )}
 

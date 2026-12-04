@@ -77,11 +77,21 @@ app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 CORS_ORIGINS = os.getenv("CORS_ORIGINS")
+LOCAL_LOOPBACK_ORIGIN = r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"
+LOCAL_LAN_ORIGIN = (
+    r"^http://(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|"
+    r"192\.168\.\d{1,3}\.\d{1,3}|"
+    r"172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$"
+)
 if CORS_ORIGINS:
     allowed_origins = [origin.strip() for origin in CORS_ORIGINS.split(",") if origin.strip()]
+    # When a LAN origin is configured for phone testing, keep desktop localhost working too.
+    if any(origin.startswith(("http://10.", "http://172.", "http://192.168.")) for origin in allowed_origins):
+        allowed_origins.append(LOCAL_LOOPBACK_ORIGIN)
 else:
-    # Vite may move to another local port when its default port is busy.
-    allowed_origins = [r"^http://(localhost|127\.0\.0\.1)(:\d+)?$"]
+    # Allow localhost and private Wi-Fi addresses for local development. Production
+    # should set CORS_ORIGINS to the exact HTTPS frontend origin.
+    allowed_origins = [LOCAL_LOOPBACK_ORIGIN, LOCAL_LAN_ORIGIN]
 CORS(
     app,
     origins=allowed_origins,
@@ -387,7 +397,7 @@ def chat():
 
 if __name__ == "__main__":
     app.run(
-        host="127.0.0.1",
+        host=os.getenv("HOST", "127.0.0.1"),
         port=int(os.getenv("PORT", "5000")),
         debug=os.getenv("FLASK_DEBUG") == "1",
     )

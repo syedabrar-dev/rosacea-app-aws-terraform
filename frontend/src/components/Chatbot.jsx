@@ -20,6 +20,12 @@ export default function Chatbot() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
+  useEffect(() => {
+    const openAssistant = () => setOpen(true);
+    window.addEventListener("dermalens:open-chat", openAssistant);
+    return () => window.removeEventListener("dermalens:open-chat", openAssistant);
+  }, []);
+
   async function send(override) {
     const text = (override ?? input).trim();
     if (!text || loading) return;
