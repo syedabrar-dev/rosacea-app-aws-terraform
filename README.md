@@ -16,14 +16,15 @@
   <img alt="TensorFlow" src="https://img.shields.io/badge/Model-TensorFlow-FF6F00?logo=tensorflow&logoColor=white" />
 </p>
 
-## Project introduction
+## AWS infrastructure project
 
-DermaLens combines a React/Vite application, a Flask API, and a TensorFlow/Keras image classifier with an AWS deployment defined in Terraform. Users can submit or capture a skin image for a preliminary classification across acne, eczema, and rosacea. The project demonstrates full-stack development, containerization, and cloud infrastructure automation.
+This repository demonstrates how I packaged and deployed DermaLens to AWS with Docker and Terraform. It contains the same React/Vite frontend and Flask/TensorFlow API as the [main application repository](https://github.com/syedabrar-dev/rosacea-app), plus the AWS infrastructure, deployment scripts, design notes, and deployment evidence. Its cloud focus is VPC networking, ECS Fargate, an Application Load Balancer, private S3/CloudFront hosting, ECR, IAM, Secrets Manager, and CloudWatch Logs.
 
-## Live demo and video demonstration
+## Demo
 
-- **Live demo:** [Open DermaLens](https://d2hb36ixmu1bhz.cloudfront.net) — this is the URL used during deployment; it may be offline if the demo infrastructure has been removed.
+- **Live demo:** Taken down to avoid ongoing AWS costs. The project is available to run locally using the instructions below.
 - **Video walkthrough:** [Watch the DermaLens demo](docs/dermalens-demo.mp4)
+- **Deployment evidence:** The screenshots below record the running ECS task and healthy load balancer target from the completed demo.
 
 ## Application screenshots
 
@@ -79,7 +80,27 @@ flowchart LR
   end
 ```
 
-See [the architecture notes](docs/aws-architecture.md) for component details and network flow.
+See [the architecture notes](docs/aws-architecture.md) for component details, security limitations, design trade-offs, and a rough cost estimate.
+
+## What this repository adds beyond the application repository
+
+- A Docker image and Amazon ECR publishing path for the Flask/TensorFlow API.
+- Terraform for the AWS network, ECS Fargate service, load balancer, IAM roles, Secrets Manager, CloudWatch, and frontend hosting.
+- CloudFront routing for the private S3 frontend and API paths, plus deployment and teardown instructions.
+- Screenshots and a video walkthrough from the deployed demo.
+
+GitHub's language summary may show JavaScript because this repository includes the shared frontend source. The infrastructure focus is the Terraform in `deploy/terraform/`.
+
+## Design decisions and what I would improve
+
+- **Why Fargate:** It runs the long-lived Flask service and TensorFlow model without maintaining EC2 hosts. Lambda could reduce idle cost, but would require changing the service and handling model startup and image-processing limits. Fargate is simpler to operate for this prototype, with a higher cost while it stays running.
+- **Why no RDS in this demo:** SQLite kept the demonstration small, but its file is on temporary ECS task storage. I would move accounts to RDS PostgreSQL and add schema migrations before using the service for durable user data. RDS was intentionally excluded from this Tier 2 demo.
+- **Terraform state:** The demo used local state. I would use a private, encrypted, versioned S3 backend with native state locking (`use_lockfile = true`) and narrowly scoped access for collaboration. State can contain sensitive values, so it must stay out of Git.
+- **Cost:** Using published `ap-southeast-2` rates and 730 hours/month, the 1-vCPU/4-GiB Fargate task is about $51, the ALB base hourly charge about $18, and three public IPv4 addresses about $11: a rough baseline near **US$80/month**. This excludes ALB capacity units, CloudFront transfer, S3/ECR storage, CloudWatch logs, tax, or extra traffic. The stack is currently destroyed. Rates change; this is an estimate, not a quote. Recalculate in the [AWS Pricing Calculator](https://calculator.aws/) before redeploying. See [Fargate](https://aws.amazon.com/fargate/pricing/), [load balancer](https://aws.amazon.com/elasticloadbalancing/pricing/), and [VPC public IPv4 pricing](https://aws.amazon.com/vpc/pricing/).
+
+## Security notes
+
+The ALB security group accepts HTTP only from AWS's managed CloudFront origin-facing prefix list instead of every public IPv4 address. The list covers CloudFront origin traffic generally; it does not identify this specific distribution. Viewer traffic to CloudFront is HTTPS, while the CloudFront-to-ALB origin connection is still HTTP. That leaves sign-in and API data unencrypted on that hop. Before production use, I would configure a custom domain and regional ACM certificate for HTTPS to the ALB, then add a private origin verification header.
 
 ## Technology stack
 
@@ -145,5 +166,5 @@ Follow the [Terraform deployment guide](deploy/terraform/README.md). It covers A
 - The model covers only acne, eczema, and rosacea. Similar-looking conditions, image quality, and differences between the supplied dataset and real-world images can affect results.
 - The reported test metrics are not clinical validation and should not be interpreted as a guarantee for individual predictions.
 - The AWS deployment stores SQLite data on the ECS task's temporary filesystem. Account data may be lost if ECS replaces the task; this deployment does not include RDS.
-- The public demo depends on the AWS stack remaining deployed. See the deployment guide for teardown instructions.
+- The AWS demo stack has been destroyed to avoid ongoing costs. Screenshots and a video walkthrough are retained as evidence of the deployment.
 - The chatbot requires an optional provider API key configured through Terraform/Secrets Manager. Do not commit `.env`, credentials, or Terraform state.

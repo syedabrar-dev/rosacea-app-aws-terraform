@@ -1,30 +1,72 @@
-# AWS deployment
+# AWS Terraform deployment
 
-This two-tier Terraform setup uses a private S3 bucket and CloudFront for the
-React app, with CloudFront path routing to an ECS Fargate Flask API. The API
-uses the app's SQLite database inside its running task. The model is bundled
-into the API image; dataset images are not needed at runtime.
+This repository demonstrates the two-tier DermaLens deployment: a React/Vite
+site in a private S3 bucket served by CloudFront, and a Flask API running as an
+ECS Fargate service behind an Application Load Balancer. The API container
+includes the TensorFlow model. Terraform manages the VPC, ECS, ECR, load
+balancer, CloudFront, S3, IAM, Secrets Manager, and CloudWatch resources.
 
-**Demo data note:** SQLite is stored in the ECS task's temporary filesystem.
-Accounts work while that task is running, but will be lost if ECS replaces the
-task (for example during a deployment or recovery). Persistent accounts require
-a persistent database or file store, which is intentionally excluded from this
-Tier 2 setup.
+The AWS demo stack has been destroyed to avoid ongoing costs. See
+[`../../docs/dermalens-demo.mp4`](../../docs/dermalens-demo.mp4) and the
+screenshots in `../../docs/images/` for evidence of the deployment. This
+repository contains the same application source as the [main DermaLens app
+repository](https://github.com/syedabrar-dev/rosacea-app), plus the AWS
+container and Terraform deployment work.
 
-## Before starting
+## Design decisions and improvements
 
-- Install Terraform, Docker Desktop, and the AWS CLI.
-- Create an AWS account and configure the AWS CLI using your own IAM Identity
-  Center or IAM credentials. Never paste AWS keys into this repository.
-- Confirm the AWS account and region before creating resources. Fargate, the
-  load balancer, CloudFront, and storage can incur charges.
-- Terraform stores the generated session secret in the local state. Keep that
-  state private.
+- **Fargate:** I chose Fargate over EC2 to avoid maintaining VM hosts, and over
+  Lambda because this is a long-running Flask service that loads a TensorFlow
+  model and accepts image uploads. Fargate keeps the service straightforward,
+  at a higher cost while it runs continuously.
+- **SQLite and RDS:** SQLite kept the demonstration small, but the database
+  file lives on temporary ECS task storage and can be lost when the task is
+  replaced. A future version should move account data to RDS PostgreSQL and
+  add migrations. RDS was intentionally left out of this Tier 2 project.
+- **Terraform state:** State was local for this individual demo. For team use,
+  I would use private, encrypted, versioned S3 state with native locking
+  (`use_lockfile = true`) and tightly limited access. State may contain
+  sensitive values, so it must never be committed.
+- **Rough cost:** Using published `ap-southeast-2` rates and 730 hours/month,
+  the 1-vCPU/4-GiB Fargate task is about $51, the ALB base hourly charge about
+  $18, and three public IPv4 addresses about $11: a baseline near
+  **US$80/month**. This excludes ALB capacity units, CloudFront transfer,
+  S3/ECR storage, CloudWatch logs, tax, or extra traffic. The demo is currently
+  destroyed. Rates change; this is an estimate, not a quote. Check the [AWS
+  Pricing Calculator](https://calculator.aws/) before redeploying. See
+  [Fargate](https://aws.amazon.com/fargate/pricing/), [load balancer
+  pricing](https://aws.amazon.com/elasticloadbalancing/pricing/), and [VPC
+  public IPv4 pricing](https://aws.amazon.com/vpc/pricing/).
+
+## Security notes
+
+The ALB security group permits HTTP only from AWS's managed CloudFront
+origin-facing prefix list. This is narrower than allowing every IPv4 address,
+but the list covers CloudFront origin traffic generally and does not identify
+this specific distribution. The browser-to-CloudFront connection uses HTTPS;
+the CloudFront-to-ALB origin connection is still HTTP, so sign-in and API data
+are not encrypted on that hop. A production deployment should use a custom
+domain and regional ACM certificate for HTTPS to the ALB, and add a private
+origin verification header. The architecture note documents this remaining
+limitation.
 
 ## Deploy
 
-Run the commands from the repository root. First, initialize Terraform and
-create only the ECR repository so Docker has a registry to push to:
+Deployment creates billable AWS resources. Review Terraform plans before
+applying. Never commit `.env`, AWS credentials, Terraform state, or
+`terraform.tfvars`.
+
+### Prerequisites
+
+- AWS CLI configured for the target account and region.
+- Terraform 1.6 or later.
+- Docker Desktop and Node.js/npm.
+- A trained `backend/skin_disease_model.keras` and matching
+  `backend/class_names.json`.
+
+### Provision and publish
+
+From the repository root, create the ECR repository first:
 
 ```bash
 cd deploy/terraform
@@ -34,7 +76,7 @@ terraform plan -target=aws_ecr_repository.api
 terraform apply -target=aws_ecr_repository.api
 ```
 
-Build and push the backend image (for the Linux x86_64 Fargate tasks):
+Build and push the API image for the Linux x86_64 Fargate task:
 
 ```bash
 cd ../..
@@ -45,32 +87,21 @@ aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS 
 docker buildx build --platform linux/amd64 --provenance=false -t "$ECR_URL:latest" --push backend
 ```
 
-Review the full plan, then create the remaining AWS resources:
+Then create the remaining resources and publish the frontend:
 
 ```bash
 cd deploy/terraform
 terraform plan
 terraform apply
-```
-
-When Terraform finishes, publish the frontend from the project root:
-
-```bash
 cd ../..
 bash deploy/deploy-frontend.sh
 ```
 
-Open the `website_url` Terraform output. CloudFront distributions can take
-several minutes to become available.
+Get the site address with `terraform output website_url`. CloudFront may take
+several minutes to finish deploying.
 
-## Update after code changes
+### Tear down
 
-Push a newly tagged backend image to ECR, then run `terraform apply` if the
-image tag changed. For frontend-only changes, run `bash deploy/deploy-frontend.sh`.
-
-## Delete the demo
-
-From `deploy/terraform`, run `terraform destroy` after backing up any data you
-need. This removes the AWS resources. Accounts in the ECS task will also be
-lost. Terraform state can contain generated credentials; do not commit it or
-share it publicly.
+Back up anything you need, then run `terraform destroy` from
+`deploy/terraform`. This deletes the AWS resources; SQLite data on the task is
+not preserved. CloudFront deletion may take several minutes.
