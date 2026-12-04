@@ -61,7 +61,7 @@ export default function App() {
               <span className="nav__auth-loading" aria-label="Checking account">…</span>
             ) : authUser ? (
               <NavLink to="/login" className="nav__account" aria-label={`Account for ${authUser.name}`}>
-                Hi, {authUser.name}
+                Hi, {authUser.name?.trim().split(/\s+/)[0] || "there"}
               </NavLink>
             ) : (
               <NavLink to="/login">Sign in</NavLink>
