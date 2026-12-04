@@ -138,7 +138,10 @@ def load_model_assets():
     print(f"[ok] Loaded model with {len(class_names)} classes.")
 
 
-load_model_assets()
+# CI API tests can skip loading the large TensorFlow model. Normal app startup
+# keeps loading the model so /predict is ready when the server starts.
+if os.getenv("DERMALENS_SKIP_MODEL_LOAD") != "1":
+    load_model_assets()
 
 
 @app.errorhandler(413)

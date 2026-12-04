@@ -161,8 +161,8 @@ const FAQ = [
     a: "It shows how strongly the model favours one group over the others. It is not the chance that you have the condition.",
   },
   {
-    q: "Why does it say Acne / Rosacea?",
-    a: "The dataset the model learned from puts both conditions in a single group, so the model cannot separate them.",
+    q: "Which conditions can the current model check?",
+    a: "The current model has separate image classes for Acne, Eczema, and Rosacea. It does not cover every skin condition, and its matches are not a diagnosis.",
   },
 ];
 
